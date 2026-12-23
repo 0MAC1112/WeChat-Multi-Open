@@ -18,7 +18,7 @@
 
 - **GitHub Releases（推荐）**：<https://github.com/0MAC1112/WeChat-Multi-Open/releases/latest>
 - **项目主页**：<https://github.com/0MAC1112/WeChat-Multi-Open>
-- **文章介绍与教程**：<https://0mac.cn/>
+- **文章介绍与教程**：<https://0mac.cn/archives/124822>
 
 Release 里包含：
 
