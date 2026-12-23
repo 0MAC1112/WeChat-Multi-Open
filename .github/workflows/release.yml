@@ -1,51 +1,40 @@
-name: Release
+name: macOS Release
 
 on:
   workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    branches: [ main ]
+    paths:
+      - '.github/workflows/release.yml'
+      - 'mac/**'
 
 permissions:
   contents: write
 
 jobs:
-  build-and-release:
-    runs-on: windows-latest
+  macos-release:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install dependencies
+      - name: Build macOS app bundle
         run: |
-          python -m pip install --upgrade pip
-          pip install psutil pyinstaller
+          set -e
+          chmod +x mac/wxmulti-mac.sh
+          mkdir -p build
+          osacompile -o "build/微信多开器.app" "mac/微信多开器.applescript"
+          cp mac/wxmulti-mac.sh "build/微信多开器.app/Contents/Resources/wxmulti-mac.sh"
+          chmod +x "build/微信多开器.app/Contents/Resources/wxmulti-mac.sh"
+          cp mac/README-mac.txt "build/README-mac.txt"
+          cp mac/wxmulti-mac.sh "build/wxmulti-mac.command"
+          chmod +x "build/wxmulti-mac.command"
+          codesign --force --deep --sign - "build/微信多开器.app" || true
+          cd build
+          zip -r -y "WeChat-Multi-Open-mac-v1.0.0.zip" "微信多开器.app" "wxmulti-mac.command" "README-mac.txt"
+          ls -lh "WeChat-Multi-Open-mac-v1.0.0.zip"
 
-      - name: Build GUI and CLI exe
-        run: |
-          pyinstaller -F -w -n "WeChat-Multi-Open-v1.0.0" --collect-all psutil src/wechat_multi.py
-          pyinstaller -F -n "wxmulti-v1.0.0" --collect-all psutil src/wechat_multi.py
-
-      - name: Prepare release assets
-        shell: pwsh
-        run: |
-          Copy-Item release\WeChat-Multi-Open.bat dist\
-          Copy-Item release\WeChat-Multi-Open-Usage.txt dist\
-          Get-ChildItem dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object {
-            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
-          } | Set-Content dist\SHA256SUMS.txt -Encoding ascii
-          Get-ChildItem dist | Format-Table Name,Length
-
-      - name: Create release if missing
+      - name: Upload macOS asset to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view v1.0.0
-          if ($LASTEXITCODE -ne 0) {
-            gh release create v1.0.0 dist/WeChat-Multi-Open-v1.0.0.exe dist/wxmulti-v1.0.0.exe dist/WeChat-Multi-Open.bat dist/WeChat-Multi-Open-Usage.txt dist/SHA256SUMS.txt --title "v1.0.0 微信多开器" --notes "Windows 微信 4.x 多实例启动工具。支持图形界面 / 命令行 / 批处理。作者：博音琴行 · 0mac.cn"
-          } else {
-            Write-Host "Release v1.0.0 already exists"
-          }
+          gh release upload v1.0.0 "build/WeChat-Multi-Open-mac-v1.0.0.zip" --clobber
