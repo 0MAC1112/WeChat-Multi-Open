@@ -3,40 +3,48 @@ name: Release
 on:
   push:
     branches: [ main ]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  build-and-release:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download release assets
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
         run: |
-          set -e
-          mkdir -p dist
-          base="https://0mac.cn/wp-content/uploads/2026/12"
-          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-          download() {
-            url="$1"; out="$2"
-            echo "Downloading $url"
-            curl -fL --retry 5 --retry-all-errors --retry-delay 3 --connect-timeout 25 -A "$UA" "$url" -o "$out"
-            test -s "$out"
-          }
-          download "$base/WeChat-Multi-Open-v1.0.0.exe" dist/WeChat-Multi-Open-v1.0.0.exe
-          download "$base/wxmulti-v1.0.0.exe" dist/wxmulti-v1.0.0.exe
-          download "$base/WeChat-Multi-Open.bat" dist/WeChat-Multi-Open.bat
-          download "$base/WeChat-Multi-Open-Usage.txt" dist/WeChat-Multi-Open-Usage.txt
-          (cd dist && sha256sum * > SHA256SUMS.txt)
+          python -m pip install --upgrade pip
+          pip install psutil pyinstaller
+
+      - name: Build GUI and CLI exe
+        run: |
+          pyinstaller -F -w -n "WeChat-Multi-Open-v1.0.0" --collect-all psutil src/wechat_multi.py
+          pyinstaller -F -n "wxmulti-v1.0.0" --collect-all psutil src/wechat_multi.py
+
+      - name: Prepare release assets
+        shell: pwsh
+        run: |
+          Copy-Item release\WeChat-Multi-Open.bat dist\
+          Copy-Item release\WeChat-Multi-Open-Usage.txt dist\
+          Get-ChildItem dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content dist\SHA256SUMS.txt -Encoding ascii
+          Get-ChildItem dist | Format-Table Name,Length
+
       - name: Create release if missing
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v1.0.0 >/dev/null 2>&1; then
-            echo "Release v1.0.0 already exists"
-          else
-            gh release create v1.0.0 dist/* \
-              --title "v1.0.0 微信多开器" \
-              --notes "Windows 微信 4.x 多实例启动工具。支持图形界面 / 命令行 / 批处理。作者：博音琴行 · 0mac.cn"
-          fi
+          gh release view v1.0.0
+          if ($LASTEXITCODE -ne 0) {
+            gh release create v1.0.0 dist/WeChat-Multi-Open-v1.0.0.exe dist/wxmulti-v1.0.0.exe dist/WeChat-Multi-Open.bat dist/WeChat-Multi-Open-Usage.txt dist/SHA256SUMS.txt --title "v1.0.0 微信多开器" --notes "Windows 微信 4.x 多实例启动工具。支持图形界面 / 命令行 / 批处理。作者：博音琴行 · 0mac.cn"
+          } else {
+            Write-Host "Release v1.0.0 already exists"
+          }
