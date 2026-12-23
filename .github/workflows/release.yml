@@ -1,0 +1,35 @@
+name: Release
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download release assets
+        run: |
+          set -e
+          mkdir -p dist
+          base="https://0mac.cn/wp-content/uploads/2026/12"
+          curl -fL "$base/WeChat-Multi-Open-v1.0.0.exe" -o dist/WeChat-Multi-Open-v1.0.0.exe
+          curl -fL "$base/wxmulti-v1.0.0.exe" -o dist/wxmulti-v1.0.0.exe
+          curl -fL "$base/WeChat-Multi-Open.bat" -o dist/WeChat-Multi-Open.bat
+          curl -fL "$base/WeChat-Multi-Open-Usage.txt" -o dist/WeChat-Multi-Open-Usage.txt
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+      - name: Create release if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            echo "Release v1.0.0 already exists"
+          else
+            gh release create v1.0.0 dist/* \
+              --title "v1.0.0 微信多开器" \
+              --notes "Windows 微信 4.x 多实例启动工具。支持图形界面 / 命令行 / 批处理。作者：博音琴行 · 0mac.cn"
+          fi
